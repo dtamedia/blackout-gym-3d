@@ -189,7 +189,15 @@
   #model .bar { display:flex; align-items:center; gap:10px; padding:10px 14px; border-bottom:1px solid var(--line); }
   #model .bar b { flex:1; font-size:15px; }
   #model .bar a { text-decoration:none; }
+  #model .frame { flex:1; position:relative; display:flex; min-height:0; }
   #model iframe { flex:1; border:0; width:100%; background:#0b0b0c; }
+  /* Standortkarte: liegt über der Karte, die das Modell selbst mitbringt */
+  #locCard { position:absolute; top:14px; right:14px; width:250px; min-height:190px; padding:12px 12px 10px; display:flex; flex-direction:column; gap:8px; text-align:left;
+    background:#101012; border:1px solid var(--line); border-radius:16px; color:var(--muted); font-size:12px; transition:width .2s; }
+  #locCard:hover { border-color:rgba(255,255,255,.25); }
+  #locCard.big { width:min(620px, calc(100% - 28px)); }
+  #locMap { flex:1; display:block; } #locMap svg { display:block; width:100%; height:auto; max-height:60vh; }
+  #locText b { color:var(--fg); font-weight:600; }
 </style>
 </head>
 <body>
@@ -279,7 +287,8 @@
 <div class="overlay" id="model" hidden>
   <div class="box">
     <div class="bar"><b id="modelName"></b><a class="btn" id="modelLink" target="_blank" rel="noopener">In neuem Tab öffnen</a><button class="btn" id="modelClose">Schließen</button></div>
-    <iframe id="modelFrame" title="3D-Modell" allow="fullscreen"></iframe>
+    <div class="frame"><iframe id="modelFrame" title="3D-Modell" allow="fullscreen"></iframe>
+      <button id="locCard" title="Karte vergrößern"><span id="locMap"></span><span id="locText"></span></button></div>
   </div>
 </div>
 <div id="tip" hidden></div>
@@ -1265,11 +1274,44 @@ startDlg.addEventListener('click', e => {
 // ============================================================
 let flashMsg = '', flashT = 0;
 function flash(m) { flashMsg = m; clearTimeout(flashT); flashT = setTimeout(() => { flashMsg = ''; renderChrome(); }, 3500); renderChrome(); }
+// Nur Geräte, an denen man trainiert: keine Ausstattung, keine Ständer und Regale, keine Matten und Bodenflächen
+const isMachine = i => { const c = CAT[i.t]; return !!c && c.cat !== 'aus' && !['dbrack', 'tree', 'zone', 'mat'].includes(c.shape); };
+// Kleine Karte des Stockwerks mit markiertem Gerät, dazu höchstens zwei Angaben
+function locCard(it) {
+  const f = state.floors.find(f => f.items.includes(it)) || floor();
+  const zone = f.zones.filter(z => z.name && it.x >= z.x && it.x <= z.x+z.w && it.y >= z.y && it.y <= z.y+z.h).sort((a, b) => a.w*a.h - b.w*b.h)[0];
+  const xs = [], ys = [], add = (x, y) => { xs.push(x); ys.push(y); };
+  [...f.rooms, ...f.zones].forEach(r => { add(r.x, r.y); add(r.x+r.w, r.y+r.h); });
+  f.walls.forEach(w => w.pts.forEach(q => add(q[0], q[1])));
+  if (!f.rooms.length) f.items.forEach(i => { if (isMachine(i)) { add(i.x-1, i.y-1); add(i.x+1, i.y+1); } });
+  add(it.x-1, it.y-1); add(it.x+1, it.y+1);
+  const x0 = Math.min(...xs)-.6, y0 = Math.min(...ys)-.6, w = Math.max(...xs)+.6-x0, h = Math.max(...ys)+.6-y0, u = Math.max(w, h*1.6)/100;
+  const rc = r => `x="${n(r.x)}" y="${n(r.y)}" width="${n(r.w)}" height="${n(r.h)}"`;
+  let o = `<svg viewBox="${n(x0)} ${n(y0)} ${n(w)} ${n(h)}" xmlns="http://www.w3.org/2000/svg">`;
+  o += f.rooms.map(r => `<rect ${rc(r)} fill="#1d1e22"/>`).join('');
+  o += f.zones.map(z => `<rect ${rc(z)} rx="${n(u)}" fill="${z.color}" fill-opacity="${z === zone ? .3 : .12}" stroke="${z.color}" stroke-opacity="${z === zone ? .9 : .35}" stroke-width="${n(u*.6)}"/>`).join('');
+  o += f.rooms.map(r => `<rect ${rc(r)} fill="none" stroke="#55585f" stroke-width="${n(u*.9)}"/>`).join('');
+  o += f.walls.map(q => `<path d="M${q.pts.map(a => n(a[0]) + ' ' + n(a[1])).join('L')}" fill="none" stroke="#55585f" stroke-width="${n(u*.9)}"/>`).join('');
+  o += f.items.filter(i => i !== it && isMachine(i)).map(i => `<circle cx="${n(i.x)}" cy="${n(i.y)}" r="${n(u*1.3)}" fill="#6b6f78"/>`).join('');
+  o += `<circle cx="${n(it.x)}" cy="${n(it.y)}" r="${n(u*5)}" fill="#c6f24e" fill-opacity=".22"/><circle cx="${n(it.x)}" cy="${n(it.y)}" r="${n(u*2.4)}" fill="#c6f24e"/></svg>`;
+  $('#locMap').innerHTML = o;
+  const parts = [];
+  if (state.floors.length > 1) parts.push('<b>' + esc(f.name) + '</b>');
+  if (zone) parts.push('<b>' + esc(zone.name) + '</b>');
+  parts.push('<span id="locZoom">Karte vergrößern</span>');
+  $('#locText').innerHTML = parts.slice(0, 2).join(' · ');
+  $('#locCard').classList.remove('big');
+}
+$('#locCard').onclick = () => {
+  const big = $('#locCard').classList.toggle('big'), z = $('#locZoom');
+  if (z) z.textContent = big ? 'Karte verkleinern' : 'Karte vergrößern';
+  $('#locCard').title = big ? 'Karte verkleinern' : 'Karte vergrößern';
+};
 function openItem(it) {
   if (!it || !CAT[it.t]) return;
   const name = it.n || CAT[it.t].name, url = MODELS[it.t];
   if (!url) { flash(name + ': Für dieses Gerät ist noch kein 3D-Modell hinterlegt.'); return; }
-  $('#modelName').textContent = name; $('#modelLink').href = url; $('#modelFrame').src = url; $('#model').hidden = false; $('#tip').hidden = true;
+  $('#modelName').textContent = name; $('#modelLink').href = url; $('#modelFrame').src = url; locCard(it); $('#model').hidden = false; $('#tip').hidden = true;
 }
 function closeModel() {
   $('#model').hidden = true; $('#modelFrame').src = 'about:blank';
