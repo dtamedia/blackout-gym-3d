@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Latzug Plate Loaded – Testmodell</title>
+<meta name="claude:search" content="Interaktives 3D-Modell eines Latzug-Geräts mit Scheibenaufnahmen auf dunklem Grund. Man dreht das Gerät, stellt Beinpolster, Armhöhe, Aufnahme und Scheiben ein und spielt die Zugbewegung ab. Eine kleine Lastkurve zeigt, wo die Bewegung je nach Aufnahme am schwersten ist. Ähnlich einem Produkt-Konfigurator oder einer Geräte-Einweisung.">
+<style>
+  :root { --fg:#f2f1ec; --muted:#9a9ea6; --line:rgba(255,255,255,.12); --accent:#8bd22f; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:#0b0b0c; color:var(--fg); font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; overflow:hidden; }
+  canvas { display:block; }
+  .title { position:fixed; left:32px; top:28px; max-width:420px; pointer-events:none; }
+  .title h1 { margin:0 0 6px; font-size:44px; font-weight:600; letter-spacing:-.02em; }
+  .title p { margin:0; color:var(--muted); font-size:15px; line-height:1.45; }
+  .hot { position:fixed; width:26px; height:26px; margin:-13px 0 0 -13px; border-radius:50%; border:2px solid var(--fg); background:rgba(255,255,255,.15); cursor:pointer; padding:0; transition: transform .2s, background .2s; }
+  .hot::after { content:""; position:absolute; inset:6px; border-radius:50%; background:var(--fg); }
+  .hot:hover, .hot.on { transform:scale(1.25); background:rgba(139,210,47,.35); border-color:var(--accent); }
+  .hot.on::after { background:var(--accent); }
+  .bar { position:fixed; left:50%; bottom:28px; transform:translateX(-50%); display:flex; gap:6px; padding:6px; border:1px solid var(--line); border-radius:999px; background:rgba(20,20,22,.8); backdrop-filter: blur(10px); }
+  .bar button { border:0; background:transparent; color:var(--muted); font:inherit; font-size:14px; padding:10px 16px; border-radius:999px; cursor:pointer; }
+  .bar button.on { background:rgba(255,255,255,.12); color:var(--fg); }
+  .panel { position:fixed; right:32px; top:28px; width:340px; padding:22px; border:1px solid var(--line); border-radius:20px; background:rgba(20,20,22,.85); backdrop-filter: blur(10px); }
+  .panel h2 { margin:0 0 4px; font-size:13px; font-weight:500; color:var(--muted); text-transform:uppercase; letter-spacing:.08em; }
+  .val { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:6px 0 12px; }
+  .val strong { font-size:34px; font-weight:600; }
+  .val button { width:40px; height:40px; border-radius:50%; border:1px solid var(--line); background:transparent; color:var(--fg); font-size:20px; cursor:pointer; }
+  .panel p { margin:0; color:var(--muted); font-size:14px; line-height:1.5; }
+  .curve { margin-top:14px; }
+  .curve svg { width:100%; height:110px; display:block; }
+  .curve .lbl { display:flex; justify-content:space-between; color:var(--muted); font-size:12px; margin-top:4px; }
+  .hint { position:fixed; left:50%; bottom:92px; transform:translateX(-50%); color:var(--muted); font-size:13px; pointer-events:none; }
+</style>
+</head>
+<body>
+<div class="title">
+  <h1>Latzug</h1>
+  <p>Plate Loaded, nach Prime Fitness P-104. Testmodell, nur aus Fotos aus dem Internet gebaut. Maße geschätzt.</p>
+</div>
+<div class="hint" id="hint">Punkte antippen, um das Gerät einzustellen</div>
+<div class="bar" id="bar">
+  <button data-k="thigh">Beinpolster</button>
+  <button data-k="arm">Armhöhe</button>
+  <button data-k="horn">Aufnahme</button>
+  <button data-k="plates">Scheiben</button>
+  <button data-k="play">Bewegung ▶</button>
+</div>
+<div class="panel" id="panel" hidden>
+  <h2 id="pTitle"></h2>
+  <div class="val"><button id="minus" aria-label="weniger">−</button><strong id="pVal"></strong><button id="plus" aria-label="mehr">+</button></div>
+  <p id="pText"></p>
+  <div class="curve" id="curve" hidden>
+    <svg viewBox="0 0 300 110" preserveAspectRatio="none" aria-label="Lastkurve"><path id="cGrid" stroke="rgba(255,255,255,.1)" fill="none"/><path id="cOther" stroke="rgba(255,255,255,.25)" stroke-width="1.5" fill="none"/><path id="cPath" stroke="#8bd22f" stroke-width="3" fill="none"/></svg>
+    <div class="lbl"><span>Arme oben</span><span id="cPeak"></span><span>Arme unten</span></div>
+  </div>
+</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+// ---------- renderer / scene ----------
+const renderer = new THREE.WebGLRenderer({ antialias:true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b0b0c);
+scene.fog = new THREE.Fog(0x0b0b0c, 7, 14);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.35;
+
+const camera = new THREE.PerspectiveCamera(35, innerWidth/innerHeight, 0.05, 50);
+const VIEW_DIR = new THREE.Vector3(0.72, 0.30, 0.62).normalize();
+function fitCamera() {
+  const portrait = innerWidth / innerHeight < 1;
+  const dist = portrait ? 4.6 / Math.max(innerWidth / innerHeight, 0.55) * 0.75 : 4.4;
+  camera.position.copy(VIEW_DIR).multiplyScalar(dist).add(new THREE.Vector3(0, 1.0, 0));
+}
+fitCamera();
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 1.0, 0);
+controls.enableDamping = true;
+controls.minDistance = 1.6; controls.maxDistance = 7;
+controls.maxPolarAngle = Math.PI * 0.49;
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x222222, 0.35));
+const key = new THREE.SpotLight(0xffffff, 60, 12, Math.PI/5, 0.5, 1.4);
+key.position.set(1.5, 5.5, 2.5); key.target.position.set(0, 0.8, 0);
+key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0004;
+scene.add(key, key.target);
+const rim = new THREE.DirectionalLight(0xffffff, 0.8); rim.position.set(-3, 3, -3); scene.add(rim);
+
+const floor = new THREE.Mesh(new THREE.CircleGeometry(6, 64), new THREE.MeshStandardMaterial({ color:0x111113, roughness:0.95 }));
+floor.rotation.x = -Math.PI/2; floor.receiveShadow = true; scene.add(floor);
+
+// ---------- materials ----------
+const M = {
+  frame:  new THREE.MeshStandardMaterial({ color:0x55595e, metalness:0.55, roughness:0.42 }),
+  silver: new THREE.MeshStandardMaterial({ color:0xc5c9ce, metalness:0.6,  roughness:0.32 }),
+  pad:    new THREE.MeshStandardMaterial({ color:0x151515, metalness:0.0,  roughness:0.75 }),
+  rubber: new THREE.MeshStandardMaterial({ color:0x0e0e0e, metalness:0.0,  roughness:0.9 }),
+  chrome: new THREE.MeshStandardMaterial({ color:0xdfe2e6, metalness:0.95, roughness:0.15 }),
+  green:  new THREE.MeshStandardMaterial({ color:0x8bd22f, metalness:0.1,  roughness:0.5 }),
+  plate:  new THREE.MeshStandardMaterial({ color:0x1a1a1b, metalness:0.1,  roughness:0.7 }),
+  tread:  new THREE.MeshStandardMaterial({ color:0x222325, metalness:0.4,  roughness:0.6 }),
+};
+
+// ---------- helpers ----------
+const V = (x,y,z) => new THREE.Vector3(x,y,z);
+const Z = V(0,0,1);
+function shadowed(m){ m.castShadow = true; m.receiveShadow = true; return m; }
+function beam(parent, a, b, w, h, mat = M.frame) {
+  const dir = b.clone().sub(a), len = dir.length();
+  const m = shadowed(new THREE.Mesh(new RoundedBoxGeometry(w, h, len, 2, Math.min(w,h)*0.18), mat));
+  m.position.copy(a).add(b).multiplyScalar(0.5);
+  m.quaternion.setFromUnitVectors(Z, dir.normalize());
+  parent.add(m); return m;
+}
+function rod(parent, a, b, r, mat = M.chrome, seg = 20) {
+  const dir = b.clone().sub(a), len = dir.length();
+  const m = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, seg), mat));
+  m.position.copy(a).add(b).multiplyScalar(0.5);
+  m.quaternion.setFromUnitVectors(V(0,1,0), dir.normalize());
+  parent.add(m); return m;
+}
+function box(parent, pos, size, mat, radius = 0.01) {
+  const m = shadowed(new THREE.Mesh(new RoundedBoxGeometry(size[0], size[1], size[2], 3, radius), mat));
+  m.position.copy(pos); parent.add(m); return m;
+}
+function hub(parent, pos, r, len, mat = M.frame) { // cylinder along x
+  return rod(parent, V(pos.x-len/2,pos.y,pos.z), V(pos.x+len/2,pos.y,pos.z), r, mat, 28);
+}
+function popPin(parent, pos, axis = 'x') {
+  const g = new THREE.Group(); g.position.copy(pos);
+  const k = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.05, 20), M.green));
+  const s = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.06, 12), M.chrome));
+  if (axis === 'x') { k.rotation.z = Math.PI/2; s.rotation.z = Math.PI/2; k.position.x = 0.05; s.position.x = 0.02; }
+  else { k.rotation.x = Math.PI/2; s.rotation.x = Math.PI/2; k.position.z = 0.05; s.position.z = 0.02; }
+  g.add(k, s); parent.add(g); return g;
+}
+const anchors = {};
+function anchor(name, parent, pos){ const o = new THREE.Object3D(); o.position.copy(pos); parent.add(o); anchors[name] = o; return o; }
+
+const machine = new THREE.Group(); scene.add(machine);
+
+// ---------- base frame ----------
+const T = 0.08; // tube size
+beam(machine, V(0,0.06,-0.92), V(0,0.06,1.0), 0.10, T);              // spine
+beam(machine, V(-0.41,0.05,0.98), V(0.41,0.05,0.98), T, 0.07);       // front foot
+beam(machine, V(-0.43,0.05,-0.08), V(0.43,0.05,-0.08), T, 0.07);     // tower foot
+beam(machine, V(-0.30,0.05,-0.92), V(0.30,0.05,-0.92), T, 0.07);     // rear foot
+for (const [x,z] of [[-0.41,0.98],[0.41,0.98],[-0.43,-0.08],[0.43,-0.08],[-0.30,-0.92],[0.30,-0.92]])
+  box(machine, V(x,0.012,z), [0.11,0.024,0.11], M.rubber, 0.006);
+// diagonal braces to tower
+beam(machine, V(-0.40,0.08,-0.08), V(-0.05,0.85,0.10), 0.06, 0.06);
+beam(machine, V( 0.40,0.08,-0.08), V( 0.05,0.85,0.10), 0.06, 0.06);
+// rest post + bumper for the torque arm
+beam(machine, V(0,0.08,-0.80), V(0,0.24,-0.80), 0.07, 0.07);
+box(machine, V(0,0.27,-0.80), [0.12,0.05,0.10], M.rubber, 0.015);
+// foot tread
+box(machine, V(0,0.11,0.80), [0.46,0.02,0.30], M.tread, 0.004);
+beam(machine, V(0,0.07,0.80), V(0,0.10,0.80), 0.06, 0.06);
+
+// ---------- tower (arch) ----------
+{
+  const zf = 0.10, zr = -0.30, cz = (zf+zr)/2, r = (zf-zr)/2, t = 0.045, top = 1.95;
+  const s = new THREE.Shape();
+  s.moveTo(zf+t, 0.09); s.lineTo(zf+t, top);
+  s.absarc(cz, top, r+t, 0, Math.PI, false);
+  s.lineTo(zr-t, 0.09); s.lineTo(zr+t, 0.09); s.lineTo(zr+t, top);
+  s.absarc(cz, top, r-t, Math.PI, 0, true);
+  s.lineTo(zf-t, 0.09); s.closePath();
+  const g = new THREE.ExtrudeGeometry(s, { depth:0.10, bevelEnabled:true, bevelSize:0.008, bevelThickness:0.008, bevelSegments:2, curveSegments:32 });
+  g.rotateY(-Math.PI/2); g.translate(0.05, 0, 0);
+  machine.add(shadowed(new THREE.Mesh(g, M.frame)));
+  // head plate with accent stripe
+  const hs = new THREE.Shape();
+  hs.moveTo(zf+t+0.03, top-0.25); hs.lineTo(zf+t+0.03, top);
+  hs.absarc(cz, top, r+t+0.03, 0, Math.PI, false);
+  hs.lineTo(zr-t-0.03, top-0.25); hs.closePath();
+  for (const x of [-0.058, 0.058]) {
+    const hg = new THREE.ExtrudeGeometry(hs, { depth:0.012, bevelEnabled:false, curveSegments:32 });
+    hg.rotateY(-Math.PI/2); hg.translate(x+0.006, 0, 0);
+    machine.add(shadowed(new THREE.Mesh(hg, M.frame)));
+    box(machine, V(x + Math.sign(x)*0.008, top-0.16, cz), [0.004, 0.012, 0.36], M.green, 0.002);
+  }
+  // cross bracing between posts
+  beam(machine, V(0,0.75,zf), V(0,0.75,zr), 0.06, 0.06);
+  beam(machine, V(0,1.45,zf), V(0,1.45,zr), 0.06, 0.06);
+}
+
+// ---------- seat ----------
+beam(machine, V(0,0.08,0.82), V(0,0.40,0.82), 0.07, 0.07);
+box(machine, V(0,0.415,0.82), [0.30,0.02,0.28], M.frame, 0.004);
+box(machine, V(0,0.465,0.82), [0.40,0.08,0.34], M.pad, 0.03);
+
+// ---------- thigh pad (adjustable) ----------
+const thighPost = beam(machine, V(0,0.08,0.52), V(0,0.86,0.52), 0.065, 0.065);
+for (let i=0;i<8;i++) { // holes
+  const h = new THREE.Mesh(new THREE.CylinderGeometry(0.008,0.008,0.068,12), M.rubber);
+  h.rotation.z = Math.PI/2; h.position.set(0, 0.50 + i*0.04, 0.52); machine.add(h);
+}
+const thigh = new THREE.Group(); machine.add(thigh);
+box(thigh, V(0,0,0.52), [0.095,0.16,0.095], M.frame, 0.01);         // sleeve
+beam(thigh, V(0,0.03,0.52), V(0,0.06,0.66), 0.05, 0.05);             // arm forward
+beam(thigh, V(-0.27,0.07,0.66), V(0.27,0.07,0.66), 0.045, 0.045);    // cross bar
+for (const x of [-0.15, 0.15]) {
+  const p = shadowed(new THREE.Mesh(new RoundedBoxGeometry(0.26, 0.11, 0.13, 4, 0.05), M.pad));
+  p.position.set(x, 0.12, 0.66); p.rotation.x = -0.25; thigh.add(p);
+}
+popPin(thigh, V(0.05, -0.04, 0.52));
+anchor('thigh', thigh, V(0.30, 0.12, 0.66));
+
+// ---------- upper arms (movement arm) ----------
+const PIV_TOP = V(0, 1.95, 0.20);
+const armMotion = new THREE.Group(); armMotion.position.copy(PIV_TOP); machine.add(armMotion); // rotates with movement
+const armSet = new THREE.Group(); armMotion.add(armSet);                                      // + start-height offset
+hub(machine, PIV_TOP, 0.045, 0.22, M.frame);
+hub(machine, PIV_TOP, 0.02, 0.30, M.chrome);
+// crank / adjustment plate (moves with motion only)
+{
+  const cs = new THREE.Shape();
+  cs.absarc(0, 0, 0.09, Math.PI*0.5, Math.PI*1.5, false);
+  cs.lineTo(0.19, -0.05); cs.absarc(0.19, 0, 0.05, -Math.PI/2, Math.PI/2, false); cs.closePath();
+  for (const x of [-0.075, 0.075]) {
+    const g = new THREE.ExtrudeGeometry(cs, { depth:0.014, bevelEnabled:false, curveSegments:24 });
+    g.rotateY(-Math.PI/2); g.translate(x+0.007, 0, 0);
+    armMotion.add(shadowed(new THREE.Mesh(g, M.frame)));
+  }
+  for (let i=0;i<8;i++){ // adjustment holes on an arc
+    const a = Math.PI*0.62 + i*0.11;
+    const h = new THREE.Mesh(new THREE.CylinderGeometry(0.009,0.009,0.17,12), M.rubber);
+    h.rotation.z = Math.PI/2; h.position.set(0, Math.sin(a)*0.065, Math.cos(a)*0.065); armMotion.add(h);
+  }
+}
+const LINK_ON_CRANK = V(0, 0, 0.15);
+// two iso-lateral arms
+for (const s of [-1, 1]) {
+  const a0 = V(s*0.07, 0, 0), a1 = V(s*0.10, 0.02, 0.22), a2 = V(s*0.36, 0.11, 0.80);
+  beam(armSet, a0, a1, 0.06, 0.09);
+  beam(armSet, a1, a2, 0.055, 0.08);
+  // handle swivel + rotating handle
+  const hg = new THREE.Group(); hg.position.copy(a2).add(V(0,-0.05,0)); armSet.add(hg);
+  rod(hg, V(0,0.03,0), V(0,-0.06,0), 0.018, M.frame);
+  box(hg, V(0,-0.08,0), [0.13,0.02,0.05], M.frame, 0.006);
+  for (const x of [-0.06, 0.06]) box(hg, V(x,-0.15,0), [0.015,0.14,0.05], M.frame, 0.005);
+  rod(hg, V(-0.06,-0.21,0), V(0.06,-0.21,0), 0.019, M.pad, 24);       // grip
+  if (s === 1) anchor('arm', hg, V(0.0,-0.21,0));
+}
+popPin(armMotion, V(0.075, 0.05, -0.02));
+
+// ---------- torque arm (lower lever with three plate horns) ----------
+const PIV_LOW = V(0, 1.02, 0.10);
+const lever = new THREE.Group(); lever.position.copy(PIV_LOW); machine.add(lever);
+hub(machine, PIV_LOW, 0.05, 0.20, M.frame);
+hub(machine, PIV_LOW, 0.02, 0.26, M.chrome);
+const L_FRONT = V(0, 0.13, 0.24);                  // link attaches here (relative to pivot)
+const L_REAR  = V(0, -0.62, -1.00);
+beam(lever, L_FRONT, V(0,0,0), 0.07, 0.07, M.silver);
+beam(lever, V(0,0,0), L_REAR, 0.08, 0.09, M.silver);
+// curved bracket (two plates) rising from the rear end
+const bracketPts = [L_REAR, V(0,-0.40,-1.12), V(0,-0.12,-1.12), V(0,0.08,-1.02)];
+const curve = new THREE.CatmullRomCurve3(bracketPts);
+for (const x of [-0.05, 0.05]) {
+  const pts = curve.getPoints(24).map(p => p.clone().setX(x));
+  const tube = shadowed(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, 0.028, 10), M.silver));
+  lever.add(tube);
+}
+beam(lever, V(0,-0.45,-0.72), V(0,-0.12,-1.10), 0.06, 0.06, M.silver);  // inner brace
+// horns: unten / mitte / oben
+const HORNS = [L_REAR.clone().add(V(0,0.02,0)), curve.getPoint(0.55), curve.getPoint(1.0)];
+const hornNames = ['unten', 'mitte', 'oben'];
+for (const h of HORNS) {
+  hub(lever, h, 0.045, 0.16, M.silver);
+  for (const s of [-1, 1]) {
+    rod(lever, V(s*0.08,h.y,h.z), V(s*0.11,h.y,h.z), 0.06, M.silver, 28);   // collar
+    rod(lever, V(s*0.11,h.y,h.z), V(s*0.36,h.y,h.z), 0.025, M.chrome, 24);  // sleeve
+  }
+}
+anchor('horn', lever, HORNS[1].clone().add(V(0.38,0,0)));
+
+// plates (20 kg discs) on the chosen horn, both sides
+const plateGeo = new THREE.CylinderGeometry(0.225, 0.225, 0.034, 64);
+const plateRing = new THREE.CylinderGeometry(0.07, 0.07, 0.036, 32);
+const plates = new THREE.Group(); lever.add(plates);
+function buildPlates() {
+  plates.clear();
+  const h = HORNS[state.horn];
+  for (let i=0; i<state.plates; i++) for (const s of [-1,1]) {
+    const p = shadowed(new THREE.Mesh(plateGeo, M.plate));
+    p.rotation.z = Math.PI/2; p.position.set(s*(0.135 + i*0.038), h.y, h.z); plates.add(p);
+    const r = new THREE.Mesh(plateRing, M.frame); r.rotation.z = Math.PI/2; r.position.copy(p.position); plates.add(r);
+  }
+  anchors.plates.position.set(0.14 + Math.max(state.plates,1)*0.04, h.y + 0.23, h.z);
+}
+anchor('plates', lever, V(0.3, 0, 0));
+
+// ---------- link rod ----------
+const link = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 1, 16), M.silver));
+machine.add(link);
+const linkEnds = [shadowed(new THREE.Mesh(new THREE.SphereGeometry(0.03, 16, 12), M.frame)), shadowed(new THREE.Mesh(new THREE.SphereGeometry(0.03, 16, 12), M.frame))];
+machine.add(...linkEnds);
+
+// ---------- state + kinematics ----------
+const state = { thigh: 4, arm: 1, horn: 1, plates: 2, motion: 0 };
+const ARM_STEP = THREE.MathUtils.degToRad(4.5);
+const MAX_MOTION = THREE.MathUtils.degToRad(42);
+const lenCrank = LINK_ON_CRANK.length(), lenFront = L_FRONT.length();
+const front0 = Math.atan2(L_FRONT.y, L_FRONT.z);
+function leverAngle(m) { // keep link length constant-ish: match vertical travel of the two link points
+  const dy = lenCrank * Math.sin(m);               // crank point drops by this
+  return Math.asin(THREE.MathUtils.clamp(dy / lenFront / Math.cos(front0), -1, 1));
+}
+const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3();
+function applyPose() {
+  thigh.position.y = 0.555 + (state.thigh - 1) * 0.035;  // 8 positions
+  armMotion.rotation.x = state.motion;
+  armSet.rotation.x = (state.arm - 1) * ARM_STEP;
+  lever.rotation.x = leverAngle(state.motion);
+  machine.updateMatrixWorld(true);
+  armMotion.localToWorld(tmpA.copy(LINK_ON_CRANK));
+  lever.localToWorld(tmpB.copy(L_FRONT));
+  const d = tmpB.clone().sub(tmpA);
+  link.position.copy(tmpA).add(tmpB).multiplyScalar(0.5);
+  link.scale.set(1, d.length(), 1);
+  link.quaternion.setFromUnitVectors(V(0,1,0), d.normalize());
+  linkEnds[0].position.copy(tmpA); linkEnds[1].position.copy(tmpB);
+}
+
+// resistance at the handle over the range of motion, for one horn (model geometry, simplified)
+function curveFor(hornIdx) {
+  const h = HORNS[hornIdx], n = 40, out = [];
+  const rHandle = 0.80;
+  for (let i=0;i<=n;i++) {
+    const m = MAX_MOTION * i/n, e = 1e-4;
+    const phi = leverAngle(m), dphi = (leverAngle(m+e) - leverAngle(m-e)) / (2*e);
+    const z = h.y*Math.sin(phi) + h.z*Math.cos(phi);      // horizontal offset of horn from pivot after rotation
+    const torque = Math.max(0, -z);                      // weight behind the pivot resists
+    out.push(torque * dphi / rHandle);
+  }
+  return out;
+}
+
+// ---------- UI ----------
+const SETTINGS = {
+  thigh: { title:'Beinpolster', n:8, text:'Hält die Oberschenkel unten, damit du beim Ziehen nicht abhebst. So einstellen, dass das Polster fest auf den Oberschenkeln liegt.' },
+  arm:   { title:'Armhöhe (Start)', n:8, text:'Legt fest, wie hoch die Griffe am Anfang stehen. Höher heißt mehr Dehnung oben, aber du musst sie im Sitzen noch greifen können.' },
+  horn:  { title:'Aufnahme', n:3, text:'Die drei Aufnahmen am Hebel verschieben laut Hersteller, wo in der Bewegung der Widerstand am größten ist. Die Kurve zeigt das für dieses Modell, vereinfacht.' },
+  plates:{ title:'Scheiben pro Seite', n:5, min:0, text:'20-kg-Scheiben auf der gewählten Aufnahme, links und rechts gleich viele.' },
+};
+const panel = document.getElementById('panel'), pTitle = document.getElementById('pTitle'), pVal = document.getElementById('pVal'), pText = document.getElementById('pText');
+const curveBox = document.getElementById('curve');
+let active = null, playing = false;
+const hotEls = {};
+for (const k of ['thigh','arm','horn','plates']) {
+  const b = document.createElement('button'); b.className = 'hot'; b.setAttribute('aria-label', SETTINGS[k].title + ' einstellen');
+  b.onclick = () => select(k); document.body.appendChild(b); hotEls[k] = b;
+}
+function fmt(k) {
+  const s = SETTINGS[k], v = state[k];
+  if (k === 'horn') return hornNames[v];
+  if (k === 'plates') return v + ' × 20 kg';
+  return v + ' / ' + s.n;
+}
+function drawCurve() {
+  const W = 300, H = 110, pad = 8;
+  const all = [0,1,2].map(curveFor), max = Math.max(...all.flat()), min = Math.min(...all.flat());
+  const lo = min - (max - min) * 0.15, span = (max - lo) || 1;
+  const path = arr => arr.map((v,i) => (i?'L':'M') + (i/(arr.length-1)*W).toFixed(1) + ' ' + (H - pad - (v-lo)/span*(H-2*pad)).toFixed(1)).join(' ');
+  document.getElementById('cGrid').setAttribute('d', `M0 ${H-pad} L${W} ${H-pad} M0 ${H/2} L${W} ${H/2}`);
+  document.getElementById('cOther').setAttribute('d', [0,1,2].filter(i=>i!==state.horn).map(i=>path(all[i])).join(' '));
+  const cur = all[state.horn]; document.getElementById('cPath').setAttribute('d', path(cur));
+  const peak = cur.indexOf(Math.max(...cur)); document.getElementById('cPeak').textContent = 'schwerster Punkt ≈ ' + Math.round(peak/(cur.length-1)*100) + ' %';
+}
+function select(k) {
+  if (k === 'play') { playing = !playing; document.querySelector('[data-k=play]').classList.toggle('on', playing); return; }
+  active = (active === k) ? null : k;
+  for (const b of document.querySelectorAll('.bar button[data-k]')) if (b.dataset.k !== 'play') b.classList.toggle('on', b.dataset.k === active);
+  for (const [kk, el] of Object.entries(hotEls)) el.classList.toggle('on', kk === active);
+  panel.hidden = !active; document.getElementById('hint').hidden = !!active;
+  if (active) refresh();
+}
+function refresh() {
+  const s = SETTINGS[active];
+  pTitle.textContent = s.title; pVal.textContent = fmt(active); pText.textContent = s.text;
+  curveBox.hidden = !(active === 'horn' || active === 'plates');
+  if (!curveBox.hidden) drawCurve();
+}
+function step(d) {
+  if (!active) return;
+  const s = SETTINGS[active], min = s.min ?? (active === 'horn' ? 0 : 1), max = active === 'horn' ? 2 : (s.min === 0 ? s.n - 1 : s.n);
+  state[active] = THREE.MathUtils.clamp(state[active] + d, min, max);
+  if (active === 'horn' || active === 'plates') buildPlates();
+  applyPose(); refresh();
+}
+document.getElementById('minus').onclick = () => step(-1);
+document.getElementById('plus').onclick = () => step(1);
+addEventListener('keydown', e => { if (e.key === 'ArrowRight' || e.key === 'ArrowUp') step(1); if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') step(-1); if (e.key === 'Escape' && active) select(active); });
+for (const b of document.querySelectorAll('.bar button')) b.onclick = () => select(b.dataset.k);
+
+buildPlates(); applyPose();
+
+// ---------- loop ----------
+const clock = new THREE.Clock(); let t = 0;
+const sp = new THREE.Vector3();
+function frame() {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (playing) { t += dt; state.motion = MAX_MOTION * (0.5 - 0.5*Math.cos(t * 2.2)); applyPose(); }
+  else if (state.motion > 0.001) { state.motion *= 0.85; applyPose(); }
+  controls.update();
+  renderer.render(scene, camera);
+  for (const [k, el] of Object.entries(hotEls)) {
+    anchors[k].getWorldPosition(sp); sp.project(camera);
+    el.style.left = ((sp.x+1)/2*innerWidth) + 'px'; el.style.top = ((1-sp.y)/2*innerHeight) + 'px';
+    el.style.display = sp.z < 1 ? '' : 'none';
+  }
+  requestAnimationFrame(frame);
+}
+frame();
+addEventListener('resize', () => { camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+window.__lat = { state, applyPose, buildPlates, camera, controls, select };
+</script>
+</body>
+</html>
