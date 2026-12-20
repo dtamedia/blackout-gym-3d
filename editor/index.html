@@ -175,9 +175,13 @@
   body.v3 #hint { top:18px; }
   #v3 { left:14px; bottom:14px; display:none; }
   body.v3 #v3 { display:flex; }
-  #v3 button { border:0; background:transparent; color:var(--muted); padding:7px 11px; border-radius:8px; white-space:nowrap; }
+  #walkBar { left:50%; bottom:14px; transform:translateX(-50%); display:none; align-items:center; }
+  body.walk #walkBar { display:flex; }
+  body.walk #v3 { display:none; }
+  #walkInfo { color:var(--muted); font-size:12px; padding:0 8px; white-space:nowrap; }
+  #v3 button, #walkBar button { border:0; background:transparent; color:var(--muted); padding:7px 11px; border-radius:8px; white-space:nowrap; }
   #v3 button.on { background:var(--panel2); color:var(--fg); box-shadow:0 0 0 1px var(--line); }
-  #v3 button:not(.on):hover { background:var(--panel2); color:var(--fg); }
+  #v3 button:not(.on):hover, #walkBar button:hover { background:var(--panel2); color:var(--fg); }
   #tip { position:fixed; pointer-events:none; background:rgba(20,20,22,.95); border:1px solid var(--line); border-radius:8px; padding:6px 10px; font-size:12px; z-index:5; white-space:nowrap; }
   #tip[hidden] { display:none; }
   #tip b { color:var(--accent); font-weight:500; }
@@ -239,6 +243,14 @@
       <button data-o="walls" title="Wände ein-/ausblenden">Wände</button>
       <button data-o="all">Alle Stockwerke</button>
       <button data-o="one">Nur aktuelles</button>
+      <button data-o="walk" title="Einen Weg in Augenhöhe abgehen">Begehen</button>
+    </div>
+    <div class="float" id="walkBar">
+      <button data-w="back" title="Zurück (↓)">◀ Zurück</button>
+      <button data-w="fwd" title="Weiter (↑)">Weiter ▶</button>
+      <button data-w="turn" title="Umdrehen">Umdrehen</button>
+      <span id="walkInfo"></span>
+      <button data-w="end" title="Begehung beenden (Esc)">Beenden</button>
     </div>
     <div class="float" id="tools">
       <button data-t="select">Einrichten<kbd>V</kbd></button>
@@ -882,7 +894,7 @@ function renderProps(force) {
       + `<span class="sep"></span><button class="btn danger" data-a="delrect">Bereich löschen</button>`;
   } else if (path) {
     let len = 0; for (let i = 1; i < path.pts.length; i++) len += Math.hypot(path.pts[i][0]-path.pts[i-1][0], path.pts[i][1]-path.pts[i-1][1]);
-    h = `<span class="info">Weg · ${fm(len, 1)} m</span><span class="sep"></span><button class="btn" data-a="flip">Richtung umkehren</button><button class="btn danger" data-a="delpath">Weg löschen</button>`;
+    h = `<span class="info">Weg · ${fm(len, 1)} m</span><span class="sep"></span><button class="btn" data-a="walk" title="Diesen Weg in Augenhöhe abgehen">Begehen</button><button class="btn" data-a="flip">Richtung umkehren</button><button class="btn danger" data-a="delpath">Weg löschen</button>`;
   } else if (wall) {
     let len = 0; for (let i = 1; i < wall.pts.length; i++) len += Math.hypot(wall.pts[i][0]-wall.pts[i-1][0], wall.pts[i][1]-wall.pts[i-1][1]);
     h = `<span class="info">Wand · ${fm(len, 2)} m</span><label>Dicke<input class="num" data-f="wd" type="number" step="0.02" min="0.04" max="1" value="${wall.d || .12}"></label><span class="info">m</span><span class="sep"></span><button class="btn danger" data-a="delwall">Wand löschen</button>`;
@@ -891,9 +903,9 @@ function renderProps(force) {
 }
 function renderChrome() {
   document.querySelectorAll('#tools button').forEach(b => { b.classList.toggle('on', b.dataset.t === tool); });
-  document.body.classList.toggle('viewer', viewer); document.body.classList.toggle('v3', is3D);
+  document.body.classList.toggle('viewer', viewer); document.body.classList.toggle('v3', is3D); document.body.classList.toggle('walk', is3D && !!walk);
   document.querySelectorAll('#viewSeg button').forEach(b => b.classList.toggle('on', (b.dataset.v === '3d') === is3D));
-  document.querySelectorAll('#v3 button').forEach(b => b.classList.toggle('on', b.dataset.o === 'walls' ? showWalls : b.dataset.o !== 'fit' && (b.dataset.o === 'one') === only3));
+  document.querySelectorAll('#v3 button').forEach(b => b.classList.toggle('on', b.dataset.o === 'walls' ? showWalls : b.dataset.o !== 'fit' && b.dataset.o !== 'walk' && (b.dataset.o === 'one') === only3));
   $('#preview').textContent = viewer ? 'Zurück zum Editor' : 'Vorschau'; $('#preview').hidden = !!EMBED;
   $('#gymName').readOnly = viewer;
   $('#undo').disabled = hi <= 0; $('#redo').disabled = hi >= hist.length-1;
@@ -902,6 +914,7 @@ function renderChrome() {
   if (document.activeElement !== $('#gymName')) $('#gymName').value = state.name;
   const f = floor();
   $('#hint').textContent = flashMsg ? flashMsg
+    : is3D && walk ? 'Ziehen: umsehen · ↑ ↓ oder Scrollen: gehen · Weg anklicken: dorthin gehen · Esc beendet'
     : is3D ? 'Ziehen dreht · Scrollen zoomt · Rechte Maustaste verschiebt · Geräte mit 3D-Markierung lassen sich anklicken'
     : viewer ? 'Geräte mit 3D-Markierung anklicken, um die Anleitung zu öffnen · Ziehen verschiebt die Ansicht'
     : armed && isRunType(armed.t) ? `${CAT[armed.t].name}: Klicken setzt Eckpunkte · Doppelklick oder Enter beendet · ⇧ hält gerade · Esc bricht ab`
@@ -1330,6 +1343,7 @@ $('#props').addEventListener('click', e => {
   if (a === 'model') { openItem(selectedItems()[0]); return; }
   if (a.startsWith('al-') || a.startsWith('ds-')) { alignSel(a); return; }
   if (a === 'flipstairs') { const it = selectedItems()[0]; if (it && it.pts) { it.pts.reverse(); commit(); } return; }
+  if (a === 'walk') { const fid = state.cur, pid = selPath; setView('3d').then(() => startWalk(fid, pid)); return; }
   if (a === 'flip') { const q = floor().paths.find(q => q.id === selPath); if (q) { q.pts.reverse(); commit(); } return; }
   const f = floor();
   if (a === 'rotl') rotateSel(-90);
@@ -1343,7 +1357,16 @@ window.addEventListener('keydown', e => {
   if (e.target.matches('input, select, textarea')) { if (e.key === 'Enter' || e.key === 'Escape') e.target.blur(); return; }
   const mod = e.metaKey || e.ctrlKey, k = e.key.toLowerCase();
   if (!$('#model').hidden) { if (k === 'escape') closeModel(); return; }
-  if (is3D) return;
+  if (is3D) {
+    if (!walk) return;
+    if (k === 'escape') endWalk();
+    else if (k === 'arrowup' || k === 'w') walkStep(1);
+    else if (k === 'arrowdown' || k === 's') walkStep(-1);
+    else if (k === 'arrowleft' || k === 'a') { walk.yaw -= .2; walkCam(); }
+    else if (k === 'arrowright' || k === 'd') { walk.yaw += .2; walkCam(); }
+    else return;
+    e.preventDefault(); return;
+  }
   if (viewer) { if (e.code === 'Space') e.preventDefault(); return; }
   if (e.code === 'Space') { if (!space) { space = true; renderCanvas(); } e.preventDefault(); return; }
   if (mod && k === 'z') { travel(e.shiftKey ? 1 : -1); e.preventDefault(); return; }
@@ -1452,6 +1475,7 @@ $('#preview').onclick = () => {
 $('#viewSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setView(b.dataset.v); });
 $('#v3').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || !gl) return;
+  if (b.dataset.o === 'walk') { startWalk(); return; }
   if (b.dataset.o === 'walls') { showWalls = !showWalls; renderAll(); return; }
   if (b.dataset.o !== 'fit') { only3 = b.dataset.o === 'one'; renderAll(); }
   fit3D(true);
@@ -1463,7 +1487,7 @@ async function setView(v) {
     flashMsg = ''; is3D = true; armed = null; draft = null; tool = 'select'; clearSel();
     renderAll(); size3D(); fit3D(true);
     if (!gl.running) tick();
-  } else if (v === '2d' && is3D) { is3D = false; $('#tip').hidden = true; renderAll(); fitView(); }
+  } else if (v === '2d' && is3D) { if (walk) { walk = null; gl.ctl.enabled = true; gl.cam.fov = 30; } is3D = false; $('#tip').hidden = true; renderAll(); fitView(); }
 }
 
 function viewerHTML() {
@@ -1512,12 +1536,12 @@ async function ensure3D() {
   sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0006;
   scene.add(sun, sun.target);
   const root = new T.Group(); scene.add(root);
-  gl = { renderer, scene, cam, ctl, sun, root, ray:new T.Raycaster(), picks:[], groups:{}, running:false, dirty:true };
+  gl = { renderer, scene, cam, ctl, sun, root, ray:new T.Raycaster(), picks:[], paths:[], groups:{}, running:false, dirty:true };
 }
 function tick() {
   if (!is3D || !$('#model').hidden) { gl.running = false; return; }      // pausiert, solange ein 3D-Modell geöffnet ist
   gl.running = true;
-  gl.ctl.update();
+  if (walk) walkTick(); else gl.ctl.update();
   if (gl.dirty) { gl.dirty = false; gl.renderer.render(gl.scene, gl.cam); }   // nur neu zeichnen, wenn sich etwas geändert hat
   requestAnimationFrame(tick);
 }
@@ -1678,7 +1702,7 @@ function run3D(g, def, it, hasAbove) {
 }
 
 function floor3D(g, f, hasAbove) {
-  const FL = mat('#1c1d21'), WL = mat('#cfcec8');
+  const FL = mat('#1c1d21'), WL = mat('#cfcec8'), WH = walk ? 2.6 : 1.3;      // bei der Begehung raumhohe Wände
   let minX, maxY;
   const wall = (x1, y1, x2, y2, h, t) => { const len = Math.hypot(x2-x1, y2-y1); bx(g, len+t, h, t, (x1+x2)/2, 0, (y1+y2)/2, WL).rotation.y = -Math.atan2(y2-y1, x2-x1); };
   if (f.rooms.length) {
@@ -1689,10 +1713,10 @@ function floor3D(g, f, hasAbove) {
       const cx = (xs[i]+xs[i+1])/2, cy = (ys[j]+ys[j+1])/2; return f.rooms.some(r => cx > r.x && cx < r.x+r.w && cy > r.y && cy < r.y+r.h); };
     if (showWalls) for (let i = 0; i < xs.length-1; i++) for (let j = 0; j < ys.length-1; j++) {
       if (!inside(i, j)) continue;
-      if (!inside(i, j-1)) wall(xs[i], ys[j], xs[i+1], ys[j], 1.3, .16);
-      if (!inside(i, j+1)) wall(xs[i], ys[j+1], xs[i+1], ys[j+1], 1.3, .16);
-      if (!inside(i-1, j)) wall(xs[i], ys[j], xs[i], ys[j+1], 1.3, .16);
-      if (!inside(i+1, j)) wall(xs[i+1], ys[j], xs[i+1], ys[j+1], 1.3, .16);
+      if (!inside(i, j-1)) wall(xs[i], ys[j], xs[i+1], ys[j], WH, .16);
+      if (!inside(i, j+1)) wall(xs[i], ys[j+1], xs[i+1], ys[j+1], WH, .16);
+      if (!inside(i-1, j)) wall(xs[i], ys[j], xs[i], ys[j+1], WH, .16);
+      if (!inside(i+1, j)) wall(xs[i+1], ys[j], xs[i+1], ys[j+1], WH, .16);
     }
   } else {
     let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
@@ -1706,11 +1730,12 @@ function floor3D(g, f, hasAbove) {
     bx(g, x2-x1, .2, y2-y1, (x1+x2)/2, -.2, (y1+y2)/2, FL).castShadow = false;
     minX = x1; maxY = y2;
   }
-  if (showWalls) f.walls.forEach(w => { for (let i = 1; i < w.pts.length; i++) wall(w.pts[i-1][0], w.pts[i-1][1], w.pts[i][0], w.pts[i][1], 1.3, w.d || .12); });
+  if (showWalls) f.walls.forEach(w => { for (let i = 1; i < w.pts.length; i++) wall(w.pts[i-1][0], w.pts[i-1][1], w.pts[i][0], w.pts[i][1], WH, w.d || .12); });
   floorText(g, f.name, '#9a9ea6', minX, maxY + .5, .9);
   f.zones.forEach(z => { flat(g, z.w, z.h, z.x+z.w/2, z.y+z.h/2, bmat(z.color, .22), .012); if (z.name) floorText(g, z.name, z.color, z.x+.25, z.y+.25, .42); });
   f.paths.forEach(pt => { for (let i = 1; i < pt.pts.length; i++) { const a = pt.pts[i-1], b = pt.pts[i], len = Math.hypot(b[0]-a[0], b[1]-a[1]);
-    flat(g, len+.5, .5, (a[0]+b[0])/2, (a[1]+b[1])/2, bmat('#f2f1ec', .16), .02, -Math.atan2(b[1]-a[1], b[0]-a[0])); } });
+    const m = flat(g, len+.5, .5, (a[0]+b[0])/2, (a[1]+b[1])/2, bmat('#f2f1ec', walk ? .3 : .16), .02, -Math.atan2(b[1]-a[1], b[0]-a[0]));
+    m.userData.path = { fid:f.id, pid:pt.id }; gl.paths.push(m); } });
   f.items.forEach(it => {
     if (!CAT[it.t]) return;
     const sf = isStairs(it) && stairFloors(it);       // verbundene Treppe steigt nur vom unteren Stockwerk aus
@@ -1730,7 +1755,7 @@ function floor3D(g, f, hasAbove) {
 function build3D() {
   const { root, sun } = gl;
   root.traverse(o => { if (o.geometry) o.geometry.dispose(); });
-  root.clear(); gl.picks = []; gl.groups = {};
+  root.clear(); gl.picks = []; gl.paths = []; gl.groups = {};
   (only3 ? [floor()] : state.floors).forEach(f => {
     const i = state.floors.indexOf(f), g = new T.Group();
     g.position.y = only3 ? 0 : i*GAP; root.add(g); gl.groups[f.id] = g;
@@ -1740,7 +1765,85 @@ function build3D() {
   sun.position.set(c.x + r*.45, c.y + r*1.3, c.z + r*.35); sun.target.position.copy(c);
   gl.dirty = true;
   const sc = sun.shadow.camera; sc.left = sc.bottom = -r*1.1; sc.right = sc.top = r*1.1; sc.near = .5; sc.far = r*4; sc.updateProjectionMatrix();
+  if (walk) { walkCam(); walkInfo(); }
 }
+
+// Begehung: einen Weg in Augenhöhe abgehen (wie Street View)
+let walk = null;
+const EYE = 1.65;
+function pathLen(p) { let l = 0; for (let i = 1; i < p.pts.length; i++) l += Math.hypot(p.pts[i][0]-p.pts[i-1][0], p.pts[i][1]-p.pts[i-1][1]); return l; }
+function pathAt(p, s) {
+  s = Math.max(0, s);
+  for (let i = 1; i < p.pts.length; i++) { const a = p.pts[i-1], b = p.pts[i], l = Math.hypot(b[0]-a[0], b[1]-a[1]);
+    if (s <= l && l > 0) return [a[0]+(b[0]-a[0])*s/l, a[1]+(b[1]-a[1])*s/l]; s -= l; }
+  return p.pts[p.pts.length-1].slice();
+}
+function pathHead(p, s) { const a = pathAt(p, s-.7), b = pathAt(p, s+.7); return Math.atan2(b[1]-a[1], b[0]-a[0]); }   // Blickrichtung entlang des Wegs, an Ecken weich
+function pathNear(p, x, y) {
+  let best = 0, bd = Infinity, acc = 0;
+  for (let i = 1; i < p.pts.length; i++) { const a = p.pts[i-1], b = p.pts[i], dx = b[0]-a[0], dy = b[1]-a[1], l2 = dx*dx+dy*dy, l = Math.sqrt(l2);
+    const t = l2 ? Math.max(0, Math.min(1, ((x-a[0])*dx+(y-a[1])*dy)/l2)) : 0, d = Math.hypot(x-a[0]-dx*t, y-a[1]-dy*t);
+    if (d < bd) { bd = d; best = acc + t*l; } acc += l; }
+  return best;
+}
+function walkPath() { const f = walk && state.floors.find(f => f.id === walk.fid); return f ? f.paths.find(p => p.id === walk.pid) : null; }
+function startWalk(fid, pid, s = 0) {
+  if (!gl || !is3D) return;
+  let f = state.floors.find(x => x.id === fid), p = f && f.paths.find(q => q.id === pid);
+  if (!p) { f = [floor(), ...state.floors].find(x => x.paths.some(q => q.pts.length > 1)); p = f && f.paths.find(q => q.pts.length > 1); }
+  if (!p) { flash('Für die Begehung braucht es einen Weg. Zeichne einen mit dem Werkzeug „Weg“.'); return; }
+  if (only3) state.cur = f.id;
+  walk = { fid:f.id, pid:p.id, s, to:s, yaw:walk ? walk.yaw : pathHead(p, s), pitch:walk ? walk.pitch : -.05 };
+  gl.ctl.enabled = false; gl.cam.fov = 68; gl.cam.near = .05; gl.cam.far = 500; gl.cam.updateProjectionMatrix();
+  $('#tip').hidden = true; renderAll();
+}
+function endWalk() {
+  if (!walk) return;
+  walk = null; gl.ctl.enabled = true; gl.cam.fov = 30;
+  renderAll(); fit3D(true);
+}
+function walkCam() {
+  const p = walkPath(), g = gl.groups[walk.fid];
+  if (!p || p.pts.length < 2 || !g) { endWalk(); return; }
+  const [x, y] = pathAt(p, walk.s), h = g.position.y + EYE, cp = Math.cos(walk.pitch);
+  gl.cam.position.set(x, h, y);
+  gl.cam.lookAt(x + Math.cos(walk.yaw)*cp, h + Math.sin(walk.pitch), y + Math.sin(walk.yaw)*cp);
+  gl.dirty = true;
+}
+function walkInfo() {
+  const p = walkPath(); if (!p) return;
+  const f = state.floors.find(f => f.id === walk.fid);
+  $('#walkInfo').textContent = (state.floors.length > 1 ? f.name + ' · ' : '') + fm(walk.s, 0) + ' von ' + fm(pathLen(p), 0) + ' m';
+}
+function walkStep(sign, dist = 2.5) {
+  const p = walkPath(); if (!p) return;
+  const dir = Math.cos(walk.yaw - pathHead(p, walk.s)) >= 0 ? 1 : -1;       // „weiter“ heißt: in Blickrichtung
+  walk.to = Math.max(0, Math.min(pathLen(p), walk.to + sign*dir*dist));
+}
+function walkTick() {
+  const d = walk.to - walk.s, p = walkPath();
+  if (!p || Math.abs(d) < .001) return;
+  const h0 = pathHead(p, walk.s);
+  walk.s += Math.abs(d) < .02 ? d : d*.12;
+  const dh = pathHead(p, walk.s) - h0;
+  walk.yaw += Math.atan2(Math.sin(dh), Math.cos(dh));                      // um Ecken dreht sich der Blick mit
+  walkCam(); walkInfo();
+}
+function pickPath(e) {
+  const r = glEl.getBoundingClientRect();
+  gl.ray.setFromCamera(new T.Vector2((e.clientX-r.left)/r.width*2-1, -(e.clientY-r.top)/r.height*2+1), gl.cam);
+  gl.root.updateMatrixWorld();
+  const hit = gl.ray.intersectObjects(gl.paths, false)[0];
+  if (!hit || hit.distance > 40) return null;
+  const q = hit.object.userData.path, f = state.floors.find(f => f.id === q.fid), p = f && f.paths.find(p => p.id === q.pid);
+  return p ? { fid:q.fid, pid:q.pid, s:pathNear(p, hit.point.x, hit.point.z) } : null;
+}
+$('#walkBar').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || !walk) return;
+  const w = b.dataset.w;
+  if (w === 'end') endWalk(); else if (w === 'turn') { walk.yaw += Math.PI; walkCam(); } else walkStep(w === 'fwd' ? 1 : -1);
+});
+glEl.addEventListener('wheel', e => { if (!walk) return; e.preventDefault(); walkStep(e.deltaY < 0 ? 1 : -1, Math.min(3, Math.max(.4, Math.abs(e.deltaY)*.02))); }, { passive:false });
 
 // Zeigen und Anklicken in 3D
 function pick3D(e) {
@@ -1751,19 +1854,24 @@ function pick3D(e) {
   return o ? o.userData.it : null;
 }
 let gdown = null;
-glEl.addEventListener('pointerdown', e => { gdown = { x:e.clientX, y:e.clientY }; $('#tip').hidden = true; });
+glEl.addEventListener('pointerdown', e => { gdown = { x:e.clientX, y:e.clientY, yaw:walk?.yaw, pitch:walk?.pitch }; $('#tip').hidden = true; });
 let hoverBusy = false;
 glEl.addEventListener('pointermove', e => {
+  if (gl && walk && gdown && (e.buttons & 1)) {                              // Begehung: Ziehen sieht sich um
+    walk.yaw = gdown.yaw - (e.clientX-gdown.x)*.0045; walk.pitch = Math.max(-1.2, Math.min(1.2, gdown.pitch + (e.clientY-gdown.y)*.0045));
+    walkCam(); return;
+  }
   if (!gl || e.buttons || hoverBusy) return;
   hoverBusy = true; requestAnimationFrame(() => { hoverBusy = false; });
   const it = pick3D(e), tip = $('#tip');
-  glEl.style.cursor = it && MODELS[it.t] ? 'pointer' : 'grab';
+  glEl.style.cursor = (it && MODELS[it.t]) || (walk && pickPath(e)) ? 'pointer' : 'grab';
   if (!it) { tip.hidden = true; return; }
   tip.innerHTML = esc(it.n || CAT[it.t].name) + (MODELS[it.t] ? ' · <b>3D-Modell öffnen</b>' : '');
   tip.style.left = e.clientX + 14 + 'px'; tip.style.top = e.clientY + 14 + 'px'; tip.hidden = false;
 });
 glEl.addEventListener('pointerup', e => {
-  if (gl && gdown && Math.hypot(e.clientX-gdown.x, e.clientY-gdown.y) < 5 && e.button === 0) { const it = pick3D(e); if (it) openItem(it); }
+  if (gl && gdown && Math.hypot(e.clientX-gdown.x, e.clientY-gdown.y) < 5 && e.button === 0) { const it = pick3D(e), q = walk && !(it && MODELS[it.t]) && pickPath(e);      // der Weg hat Vorrang vor Geräten ohne 3D-Modell
+    if (q) { if (q.pid === walk.pid) walk.to = q.s; else startWalk(q.fid, q.pid, q.s); } else if (it) openItem(it); }
   gdown = null;
 });
 glEl.addEventListener('pointerleave', () => { $('#tip').hidden = true; });
