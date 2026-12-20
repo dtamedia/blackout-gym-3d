@@ -1,0 +1,76 @@
+/* Studio (Figma 117:788). Nur Schwarz/Weiß/Grau, keine Verläufe/Schatten, keine Großschrift. */
+
+/* ---------- Hero: ziehbares Panorama ---------- */
+.shero { position: relative; height: min(760px, max(560px, 100svh)); overflow: clip; background: var(--bg); }
+.shero__view { position: absolute; inset: 0; overflow: hidden; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.shero__view.is-drag { cursor: grabbing; }
+.shero__view:focus-visible { outline-offset: -4px; }
+.shero__track { position: absolute; top: 0; left: 0; height: 100%; width: max(150vw, calc(min(760px, max(560px, 100svh)) * 16 / 9)); will-change: transform; }
+.shero__track img { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.shero__shade { position: absolute; inset: 0; background: rgba(0, 0, 0, .5); pointer-events: none; }   /* Figma „Abdunklung 50" */
+.shero .nav { position: absolute; left: var(--margin); right: var(--margin); top: var(--nav-top); margin: 0; }
+.shero__center { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; gap: 32px; padding: 0 var(--margin); text-align: center; pointer-events: none; }
+.shero__center .button-020 { pointer-events: auto; }
+.shero__hint { position: absolute; left: 0; right: 0; bottom: 40px; display: flex; justify-content: center; align-items: center; gap: 12px; font: 400 14px/1 var(--font-body); color: rgba(255, 255, 255, .6); pointer-events: none; }
+.shero__hint svg { width: 6px; height: 10px; overflow: visible; }
+.shero__hint path { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------- Abschnitte ---------- */
+.sx { padding: var(--section) var(--margin) 0; display: flex; flex-direction: column; align-items: center; gap: 48px; }
+.sx > * { width: 100%; }
+
+.komp { display: grid; grid-template-columns: minmax(0, 760fr) minmax(0, 536fr); gap: 16px; }
+.komp img { width: 100%; height: 100%; object-fit: cover; border-radius: var(--radius-card); background: var(--surface); }
+.komp__big { height: 560px; }
+.komp__side { display: grid; grid-template-rows: 1fr 1fr; gap: 16px; height: 560px; }
+.komp__side img { min-height: 0; }
+
+.marken { display: flex; flex-direction: column; align-items: center; gap: 28px; }
+.marken__row { width: 100%; display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; align-items: center; }
+.marken__logo { height: 56px; display: grid; place-items: center; }
+.marken__logo img { opacity: .7; width: auto; }
+
+.kacheln { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.kachel { position: relative; height: 440px; border-radius: var(--radius-card); overflow: hidden; background: var(--surface); }
+.kachel--gross { grid-column: 1 / -1; height: 560px; }
+.kachel > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.kachel::after { content: ''; position: absolute; inset: 0; background: rgba(0, 0, 0, .25); pointer-events: none; }   /* Figma „Abdunklung 25" */
+.kachel__txt { position: absolute; z-index: 1; left: 32px; bottom: 32px; right: 32px; display: flex; flex-direction: column; gap: 4px; }
+.kachel__txt p { color: var(--text-2); font: 400 15px/1.5 var(--font-body); }
+
+.team { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.trainer { display: flex; flex-direction: column; gap: 20px; }
+.trainer__bild { height: 520px; border-radius: var(--radius-card); background: var(--surface); }
+.trainer__rolle { margin-top: 2px; color: var(--text-2); }
+
+.zeiten { padding: var(--section) var(--margin); display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+.zeile { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 24px 0; border-top: 1px solid var(--line); font: 400 18px/1.5 var(--font-body); }
+.zeiten__hinweis { padding-top: 24px; border-top: 1px solid var(--line); color: var(--text-2); }
+
+.abschluss { margin: 0 var(--margin); border-top: 1px solid var(--line); padding: 160px 0; display: flex; flex-direction: column; align-items: center; gap: 32px; text-align: center; }
+.abschluss__btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+
+@media (max-width: 1023.98px) {
+  .komp__big, .komp__side { height: 440px; }
+  .kachel { height: 360px; } .kachel--gross { height: 440px; }
+  .trainer__bild { height: 420px; }
+  .zeiten { grid-template-columns: 1fr; gap: 40px; }
+}
+@media (max-width: 759.98px) {
+  .sx { gap: 32px; }
+  .komp { grid-template-columns: 1fr; }
+  .komp__big { height: auto; aspect-ratio: 4 / 3; }
+  .komp__side { height: auto; grid-template-rows: none; grid-template-columns: 1fr 1fr; }
+  .komp__side img { aspect-ratio: 1 / 1; height: auto; }
+  .marken__row { grid-template-columns: repeat(2, 1fr); row-gap: 12px; }
+  .marken { gap: 20px; }
+  .kacheln { grid-template-columns: 1fr; }
+  .kachel, .kachel--gross { height: auto; aspect-ratio: 4 / 3.4; }
+  .kachel__txt { left: 20px; bottom: 20px; right: 20px; }
+  .team { grid-template-columns: 1fr; }
+  .trainer__bild { height: auto; aspect-ratio: 4 / 4.2; }
+  .zeile { font-size: 16px; }
+  .abschluss { padding: 96px 0; }
+  .shero__hint { bottom: 28px; }
+}
+@media (max-width: 380px) { .shero__hint span { font-size: 13px; } }

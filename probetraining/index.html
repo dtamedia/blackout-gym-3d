@@ -4,16 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Probetraining – Blackout Gym Traunreut</title>
-<meta name="description" content="Probetraining – Blackout Gym Traunreut">
+<meta name="description" content="Kostenlos testen: Such dir einen Termin für dein Probetraining im Blackout Gym Traunreut aus.">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#0a0a0b">
 <link rel="icon" href="/assets/img/logo.webp" type="image/webp">
 <link rel="preload" href="/assets/fonts/geist-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/montserrat-800.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/css/site.css">
-
+<link rel="stylesheet" href="/assets/css/probetraining.css">
 </head>
 <body class="">
+
 <header class="nav" data-nav data-reveal>
   <a class="nav__logo" href="/" aria-label="Blackout Gym Traunreut, Startseite"><img src="/assets/img/logo.webp" alt="Blackout Gym Traunreut" width="56" height="54"></a>
   <nav class="nav__links" aria-label="Hauptmenü">
@@ -42,7 +43,42 @@
   </nav>
   <div class="menu__cta"><a data-button-020="" href="/mitglied/" class="button-020 btn--primary btn--block"><span class="button-020__inner"><span class="button-020__default"><span class="button-020__default-bg"></span><span class="button-020__default-text">Mitglied werden</span></span><span aria-hidden="true" class="button-020__hover"><span class="button-020__hover-bg"></span><span class="button-020__hover-text">Mitglied werden</span></span></span></a></div>
 </div>
-<main class="stub"><h1 class="h2">Probetraining</h1><p class="lead">Diese Seite ist im Aufbau.</p></main><footer class="footer">
+
+<main class="probe" id="probe">
+  <div class="probe__bild"><img src="/assets/img/probe-bild.webp" alt="" width="924" height="1080" fetchpriority="high"></div>
+  <div class="probe__text">
+    <!-- Zustand „Probetraining" (Figma 117:492) -->
+    <div class="probe__formwrap" data-probe-form>
+      <div class="probe__kopf">
+        <h1 class="h2">Kostenlos testen</h1>
+        <p class="lead">Such dir einen Termin aus. Wir zeigen dir alles.</p>
+      </div>
+      <!-- TODO Backend: Das Formular verschickt noch nichts (GitHub Pages, kein Server). Der „gesendet"-Zustand kommt aus dem Entwurf (Figma 117:577);
+           beim Anbinden eines Backends das preventDefault in probetraining.js durch den echten Versand ersetzen und den Zustand erst nach Erfolg zeigen. -->
+      <form class="form" action="/probetraining/" method="post" novalidate data-probe-submit>
+        <div class="field"><label class="field__label" for="pt-name">Name</label><input class="input" id="pt-name" name="name" type="text" placeholder="Vorname Nachname" autocomplete="name" required></div>
+        <div class="form__row">
+          <div class="field"><label class="field__label" for="pt-mail">E-Mail</label><input class="input" id="pt-mail" name="email" type="email" placeholder="name@beispiel.de" autocomplete="email" required></div>
+          <div class="field"><label class="field__label" for="pt-tel">Telefon</label><input class="input" id="pt-tel" name="telefon" type="tel" placeholder="Telefonnummer" autocomplete="tel"></div>
+        </div>
+        <div class="field"><label class="field__label" for="pt-tag">Wunschtag</label><input class="input" id="pt-tag" name="wunschtag" type="text" inputmode="numeric" placeholder="TT.MM.JJJJ" autocomplete="off" pattern="\d{1,2}\.\d{1,2}\.\d{4}" required></div>
+        <fieldset class="pills">
+          <legend class="field__label">Uhrzeit</legend>
+          <label class="pill"><input type="radio" name="uhrzeit" value="Vormittag" checked><span>Vormittag</span></label>
+          <label class="pill"><input type="radio" name="uhrzeit" value="Nachmittag"><span>Nachmittag</span></label>
+          <label class="pill"><input type="radio" name="uhrzeit" value="Abend"><span>Abend</span></label>
+        </fieldset>
+        <div class="form__actions"><button data-button-020="" type="submit" class="button-020 btn--primary"><span class="button-020__inner"><span class="button-020__default"><span class="button-020__default-bg"></span><span class="button-020__default-text">Probetraining buchen</span></span><span aria-hidden="true" class="button-020__hover"><span class="button-020__hover-bg"></span><span class="button-020__hover-text">Probetraining buchen</span></span></span></button></div>
+      </form>
+    </div>
+    <!-- Zustand „gesendet" (Figma 117:577) -->
+    <div class="probe__danke" data-probe-done hidden tabindex="-1" aria-live="polite">
+      <h1 class="h2">Danke, wir melden uns.</h1>
+      <a data-button-020="" href="/" class="button-020 btn--primary"><span class="button-020__inner"><span class="button-020__default"><span class="button-020__default-bg"></span><span class="button-020__default-text">Zur Startseite</span></span><span aria-hidden="true" class="button-020__hover"><span class="button-020__hover-bg"></span><span class="button-020__hover-text">Zur Startseite</span></span></span></a>
+    </div>
+  </div>
+</main>
+<footer class="footer">
   <div class="footer__rule"></div>
   <div class="footer__top">
     <div class="footer__brand">
@@ -81,6 +117,7 @@
 </footer>
 
 
+<script src="/assets/js/probetraining.js" defer></script>
 <script src="/assets/js/site.js" defer></script>
 </body>
 </html>
