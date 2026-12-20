@@ -104,42 +104,44 @@ document.fonts.load('500 15px Geist'),document.fonts.load('600 15px Geist'),docu
 const imgs=Promise.all(Object.values(IMG).map(src=>{
 const i=new Image();i.src=src;return i.decode().catch(()=>{});
 }));
-await Promise.race([Promise.all([loaded,fonts,imgs]),new Promise(r=>setTimeout(r,8000))]);
 if(videoOk){
-video.preload='auto';video.load();
-await new Promise(r=>{
-if(video.readyState>=2)return r();
-video.addEventListener('loadeddata',()=>r(),{once:true});
-video.addEventListener('error',()=>{videoOk=false;r();},{once:true});
+const off=()=>{videoOk=false;};
+video.addEventListener('error',off,{once:true});
 const last=video.querySelector('source:last-of-type');
-if(last)last.addEventListener('error',()=>{videoOk=false;r();},{once:true});
-setTimeout(r,VIDEO_WAIT);
-});
+if(last)last.addEventListener('error',off,{once:true});
+video.preload='auto';video.load();
 }
+fonts.then(()=>fitWordmark());
+const left=Math.max(0,START_BUDGET - performance.now());
+await Promise.race([Promise.all([loaded,fonts,imgs]),new Promise(r=>setTimeout(r,left))]);
 }
 const video=$('[data-hero-video]');
 const conn=navigator.connection||{};
 const lean=reduce||conn.saveData===true||/(^|slow-)2g$/.test(conn.effectiveType||'');
 let videoOk=!!video&&!lean;
 let early=false;
-const VIDEO_WAIT=1200;
+const START_BUDGET=500;
 let loaderOver=false;
 if(video&&videoOk)video.addEventListener('loadeddata',()=>{if(loaderOver&&video.paused)lateStart();});
 function lateStart(){if(videoOk&&!reduce)video.play().then(()=>video.classList.add('is-playing')).catch(()=>{});}
+const videoHome=video&&video.parentNode,videoNext=video&&video.nextSibling;
+let inTile=false;
 function startVideoEarly(holder,before){
 early=false;
-if(!videoOk||video.readyState<2||reduce)return;
-const v=document.createElement('video');
-v.muted=true;v.loop=true;v.playsInline=true;v.preload='auto';
-v.setAttribute('muted','');v.setAttribute('playsinline','');v.setAttribute('aria-hidden','true');
-v.src=video.currentSrc;
-holder.insertBefore(v,before);
+if(!videoOk||reduce)return;
+holder.insertBefore(video,before);inTile=true;
 const go=()=>{
+if(!inTile||!videoOk)return;
 video.currentTime=0;
-v.play().catch(()=>{});
 video.play().then(()=>{early=true;video.classList.add('is-playing');}).catch(()=>{});
 };
-if(v.readyState>=2)go();else v.addEventListener('loadeddata',go,{once:true});
+if(video.readyState>=2)go();else video.addEventListener('loadeddata',go,{once:true});
+}
+function videoBack(){
+if(!inTile)return;
+inTile=false;
+videoHome.insertBefore(video,videoNext);
+if(early&&video.paused)video.play().catch(()=>{});
 }
 function startVideo(){
 if(!videoOk||video.readyState<2||reduce)return;
@@ -162,6 +164,7 @@ let tl=null,finished=true,frozen=false;
 function finish(){
 if(finished)return;
 finished=true;loaderOver=true;
+videoBack();
 host.replaceChildren();host.hidden=true;
 gsap.set([stage,hero,shade,$('[data-hero-media]'),...reveals,...letters()],{clearProps:'all'});
 document.body.classList.remove('is-loading');
@@ -189,7 +192,7 @@ t.to(edges,{opacity:0,duration:.4,ease:'none'},'grow+=0.3');
 t.to(media,{width:()=>stage.offsetWidth,height:()=>stage.offsetHeight,duration:1.6},'grow');
 t.to(dim,{opacity:1,duration:.5,ease:'none'},'grow+=1.05');
 t.add(heroIn(),'grow+=0.85');
-t.call(()=>{host.replaceChildren();},null,'grow+=1.6');
+t.call(()=>{videoBack();host.replaceChildren();},null,'grow+=1.6');
 return t;
 }
 function buildCards(){
@@ -269,6 +272,7 @@ return t;
 async function play(){
 if(tl)tl.kill();
 tl=null;finished=false;frozen=false;loaderOver=false;
+videoBack();
 host.hidden=false;
 document.body.classList.add('is-loading');
 host.innerHTML='<div class="l0"></div>';
@@ -309,6 +313,16 @@ syncUrl();syncBar();
 pendingT=null;
 play();
 });
+if(video&&'IntersectionObserver' in window){
+let inView=true;
+const sync=()=>{
+if(!loaderOver||!videoOk||reduce||!video.classList.contains('is-playing'))return;
+if(inView&&!document.hidden){if(video.paused)video.play().catch(()=>{});}
+else if(!video.paused)video.pause();
+};
+new IntersectionObserver(e=>{inView=e[e.length - 1].isIntersecting;sync();}).observe(stage);
+document.addEventListener('visibilitychange',sync);
+}
 let raf=0;
 addEventListener('resize',()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(fitWordmark);});
 syncBar();
